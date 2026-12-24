@@ -4,7 +4,6 @@ import static org.fife.ui.rsyntaxtextarea.RSyntaxUtilities.getWordEnd;
 import static org.fife.ui.rsyntaxtextarea.RSyntaxUtilities.getWordStart;
 
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
@@ -31,7 +30,6 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.text.BadLocationException;
-import javax.swing.text.DefaultHighlighter;
 import javax.swing.text.Highlighter;
 
 import org.apache.commons.text.StringEscapeUtils;
@@ -53,6 +51,7 @@ public class ChinesePanel extends JPanel {
 	private final JButton buttonnextPage;
 	private final RSyntaxTextArea textArea;
 	private final JTextField searchField;
+	private final ChineseEditorTheme editorTheme;
 	private final JLabel statusLabel = new JLabel("   0 matches");
 	boolean isRequest;
 	private final ChineseTab chineseTab;
@@ -176,6 +175,7 @@ public class ChinesePanel extends JPanel {
 		footPanel.add(statusLabel, BorderLayout.EAST);
 
 		add(footPanel, BorderLayout.SOUTH);
+		editorTheme = ChineseEditorTheme.install(textArea, searchField);
 	}
 
 
@@ -264,7 +264,7 @@ public class ChinesePanel extends JPanel {
 				int start = matcher.start();
 				int end = matcher.end();
 				try {
-					highlighter.addHighlight(start, end, new DefaultHighlighter.DefaultHighlightPainter(Color.YELLOW));
+					highlighter.addHighlight(start, end, editorTheme.searchPainter());
 				} catch (BadLocationException ex) {
 					ex.printStackTrace();
 				}
@@ -273,7 +273,7 @@ public class ChinesePanel extends JPanel {
 			int index = text.indexOf(searchTerm);
 			while (index != -1) {
 				try {
-					textArea.getHighlighter().addHighlight(index, index + searchTerm.length(), new DefaultHighlighter.DefaultHighlightPainter(Color.YELLOW));
+					textArea.getHighlighter().addHighlight(index, index + searchTerm.length(), editorTheme.searchPainter());
 					index = text.indexOf(searchTerm, index + searchTerm.length()); // 继续搜索下一个匹配项
 				} catch (BadLocationException ex) {
 					ex.printStackTrace();
