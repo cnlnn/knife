@@ -1,41 +1,22 @@
 package messageTab.U2C;
 
-import static org.fife.ui.rsyntaxtextarea.RSyntaxUtilities.getWordEnd;
-import static org.fife.ui.rsyntaxtextarea.RSyntaxUtilities.getWordStart;
-
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
-import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.io.UnsupportedEncodingException;
-import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.nio.charset.StandardCharsets;
 
 import javax.swing.JButton;
-import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
-import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
-import javax.swing.text.BadLocationException;
-import javax.swing.text.Highlighter;
 
 import org.apache.commons.text.StringEscapeUtils;
-import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
-import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
-import org.fife.ui.rtextarea.RTextScrollPane;
 
 import com.bit4woo.utilbox.burp.HelperPlus;
 import com.bit4woo.utilbox.utils.JsonUtils;
@@ -49,14 +30,10 @@ public class ChinesePanel extends JPanel {
 	private final JButton buttonChangeEncoding;
 	private final JButton buttonPreviousPage;
 	private final JButton buttonnextPage;
-	private final RSyntaxTextArea textArea;
-	private final JTextField searchField;
-	private final ChineseEditorTheme editorTheme;
-	private final JLabel statusLabel = new JLabel("   0 matches");
+	private final ITextEditor textArea;
 	boolean isRequest;
 	private final ChineseTab chineseTab;
 
-	private int currentHighlightIndex = 0;
 	private int currentPage = 1;
 	private final JLabel currentPageLabel = new JLabel(" "+ currentPage+" ");
 	private int maxPage;
@@ -77,7 +54,6 @@ public class ChinesePanel extends JPanel {
 				displayInChunks(ChinesePanel.this.chineseTab.getOriginContent(), isRequest, ChinesePanel.this.chineseTab.getNextCharSet(),currentPage);
 			}
 		});
-
 
 		buttonPreviousPage = new JButton("Previous Page");
 		buttonPreviousPage.addActionListener(new ActionListener() {
@@ -103,187 +79,36 @@ public class ChinesePanel extends JPanel {
 			}
 		});
 
-
 		buttonPanel.add(buttonChangeEncoding);
 		buttonPanel.add(buttonPreviousPage);
 		buttonPanel.add(currentPageLabel);
 		buttonPanel.add(buttonnextPage);
 
-
 		add(buttonPanel, BorderLayout.NORTH);
 
-		textArea = createRSyntaxTextArea();
-		// 创建 RTextScrollPane，用于支持滚动
-		RTextScrollPane scrollPane = new RTextScrollPane(textArea);
-		// 添加行号
-		scrollPane.setLineNumbersEnabled(true);
-		// 设置 RTextScrollPane 的滚动条策略
-		scrollPane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
-
-		add(scrollPane, BorderLayout.CENTER);
-
-
-		JPanel footPanel = new JPanel(new BorderLayout());
-		searchField = new JTextField();
-		Timer searchTimer = createSearchTimer();
-		searchField.getDocument().addDocumentListener(new DocumentListener() {
-			@Override
-			public void insertUpdate(DocumentEvent e) {
-				searchTimer.restart();
-			}
-
-			@Override
-			public void removeUpdate(DocumentEvent e) {
-				searchTimer.restart();
-			}
-
-			@Override
-			public void changedUpdate(DocumentEvent e) {
-				searchTimer.restart();
-			}
-		});
-
-		JButton leftButton = new JButton("<");
-		leftButton.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				Highlighter.Highlight[] highLights = textArea.getHighlighter().getHighlights();
-				scrollToHighLigth(currentHighlightIndex--);
-				if (currentHighlightIndex < 0) {
-					currentHighlightIndex = highLights.length - 1;
-				}
-			}
-		});
-		JButton rightButton = new JButton(">");
-		rightButton.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				Highlighter.Highlight[] highLights = textArea.getHighlighter().getHighlights();
-				scrollToHighLigth(currentHighlightIndex++);
-				if (currentHighlightIndex >= highLights.length) {
-					currentHighlightIndex = 0;
-				}
-			}
-		});
-		JPanel panelA = new JPanel();
-		panelA.add(leftButton);
-		panelA.add(rightButton);
-
-		footPanel.add(panelA, BorderLayout.WEST);
-		footPanel.add(searchField, BorderLayout.CENTER);
-
-		footPanel.add(statusLabel, BorderLayout.EAST);
-
-		add(footPanel, BorderLayout.SOUTH);
-		editorTheme = ChineseEditorTheme.install(textArea, searchField);
+		// 使用Burp原生文本编辑器，自动跟随Burp的主题、字体和搜索栏样式。
+		textArea = createITextEditor();
+		textArea.setEditable(false);
+		add(textArea.getComponent(), BorderLayout.CENTER);
 	}
-
 
 	public void displayCurrentPage() {
 		currentPageLabel.setText(" "+currentPage+" ");
 	}
-	public RSyntaxTextArea createRSyntaxTextArea() {
-		RSyntaxTextArea rstextArea = new RSyntaxTextArea();
-		// 添加鼠标监听器来处理双击事件
-		rstextArea.addMouseListener(new MouseAdapter() {
-			@Override
-			public void mouseClicked(MouseEvent e) {
-				if (e.getClickCount() == 2) { // 判断是否双击事件
-					try {
-						int caretPosition = rstextArea.viewToModel(e.getPoint()); // 获取鼠标点击的位置对应的文本位置
-						int start = getWordStart(rstextArea, caretPosition);
-						int end = getWordEnd(rstextArea, caretPosition);
-						rstextArea.setSelectionStart(start); // 设置选中文本的起始位置
-						rstextArea.setSelectionEnd(end); // 设置选中文本的结束位置
-					} catch (BadLocationException ex) {
-						throw new RuntimeException(ex);
-					}
-				}
-			}
-		});
-		rstextArea.setAutoscrolls(true);
-		rstextArea.setLineWrap(true);
-		rstextArea.setWrapStyleWord(true);
-		rstextArea.setEditable(false);
-		//createShortCut();
-		return rstextArea;
-	}
-
 	public ITextEditor createITextEditor() {
 		return BurpExtender.getCallbacks().createTextEditor();
 	}
 
-	private void scrollToHighLigth(int index) {
-		Highlighter.Highlight[] highLights = textArea.getHighlighter().getHighlights();
-		if (index >= highLights.length || index < 0) {
-			return;
-		}
-		try {
-			int end = highLights[index].getEndOffset();
-			Rectangle rect = textArea.modelToView(end); // 获取中心位置的矩形范围
-			textArea.scrollRectToVisible(rect); // 将该矩形范围滚动至可见
-			textArea.setCaretPosition(end);
-		} catch (BadLocationException e1) {
-			e1.printStackTrace();
-		}
-	}
-
-	private Timer createSearchTimer() {
-		Timer searchTimer = new Timer(1000, new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				// 执行搜索操作
-				String searchTerm = searchField.getText();
-				search(searchTerm, false, false);
-			}
-		});
-		searchTimer.setRepeats(false); // 设置计时器只执行一次
-		return searchTimer;
-	}
-
-	private void search(String searchTerm, boolean isRegex, boolean isCaseSensitive) {
-		if (searchTerm.isEmpty()) {
-			return;
-		}
-
-		// 清除之前的高亮显示
-		Highlighter highlighter = textArea.getHighlighter();
-		highlighter.removeAllHighlights();
-
-		String text = textArea.getText();
-		int flags = 0;
-		if (!isCaseSensitive) {
-			flags |= Pattern.CASE_INSENSITIVE;
-		}
-
-		Pattern pattern;
-		if (isRegex) {
-			pattern = Pattern.compile(searchTerm, flags);
-			Matcher matcher = pattern.matcher(text);
-			while (matcher.find()) {
-				int start = matcher.start();
-				int end = matcher.end();
-				try {
-					highlighter.addHighlight(start, end, editorTheme.searchPainter());
-				} catch (BadLocationException ex) {
-					ex.printStackTrace();
-				}
-			}
+	private void setDisplayedText(String text) {
+		// 将解码后的文本统一转换为UTF-8字节，交给Burp原生编辑器显示。
+		byte[] displayed = text.getBytes(StandardCharsets.UTF_8);
+		// Swing组件必须在事件派发线程中更新。
+		if (SwingUtilities.isEventDispatchThread()) {
+			textArea.setText(displayed);
 		} else {
-			int index = text.indexOf(searchTerm);
-			while (index != -1) {
-				try {
-					textArea.getHighlighter().addHighlight(index, index + searchTerm.length(), editorTheme.searchPainter());
-					index = text.indexOf(searchTerm, index + searchTerm.length()); // 继续搜索下一个匹配项
-				} catch (BadLocationException ex) {
-					ex.printStackTrace();
-				}
-			}
+			SwingUtilities.invokeLater(() -> textArea.setText(displayed));
 		}
-		int num = textArea.getHighlighter().getHighlights().length;
-		statusLabel.setText("   " + num + " matches");
 	}
-
 
 	/**
 	 * 使用特定编码显示内容,变化原始编码。
@@ -293,37 +118,25 @@ public class ChinesePanel extends JPanel {
 		SwingWorker<Void, Void> worker = new SwingWorker<Void, Void>() {
 			@Override
 			protected Void doInBackground() throws Exception {
-				HelperPlus getter = BurpExtender.getHelperPlus();
-				int position = textArea.getCaretPosition();
 
 				try {
 					byte[] newContent = handleContent(content, isRequest, currentCharset);
 
-					if (getter.isJSON(content, isRequest)) {
-						textArea.setSyntaxEditingStyle(SyntaxConstants.SYNTAX_STYLE_JSON);
-					} else if (getter.isJavaScript(content, isRequest)) {
-						textArea.setSyntaxEditingStyle(SyntaxConstants.SYNTAX_STYLE_JAVASCRIPT);
-					} else {
-						textArea.setSyntaxEditingStyle(SyntaxConstants.SYNTAX_STYLE_HTML);
-					}
-
 					try {
-						textArea.setText(new String(newContent, currentCharset));
-						textArea.setCaretPosition(position);
+						setDisplayedText(new String(newContent, currentCharset));
 					} catch (UnsupportedEncodingException e) {
-						textArea.setText(e.getMessage());
+						setDisplayedText(e.getMessage());
 					}
 
 					String text = String.format("Change Encoding: (Using %s)", currentCharset);
-					buttonChangeEncoding.setText(text);
+					SwingUtilities.invokeLater(() -> buttonChangeEncoding.setText(text));
 				} catch (Exception e) {
 
 					StringWriter sw = new StringWriter();
 					PrintWriter pw = new PrintWriter(sw);
 					e.printStackTrace(pw);
 					String stackTrace = sw.toString();
-					textArea.setText(stackTrace);
-					textArea.setCaretPosition(position);
+					setDisplayedText(stackTrace);
 				}
 				return null;
 			}
@@ -336,19 +149,9 @@ public class ChinesePanel extends JPanel {
 
 			@Override
 			protected Void doInBackground() {
-				HelperPlus getter = BurpExtender.getHelperPlus();
-				int position = textArea.getCaretPosition();
 
 				try {
 					byte[] newContent = handleContent(content, isRequest, currentCharset);
-					if (getter.isJSON(content, isRequest)) {
-						textArea.setSyntaxEditingStyle(SyntaxConstants.SYNTAX_STYLE_JSON);
-					} else if (getter.isJavaScript(content, isRequest)) {
-						textArea.setSyntaxEditingStyle(SyntaxConstants.SYNTAX_STYLE_JAVASCRIPT);
-					} else {
-						textArea.setSyntaxEditingStyle(SyntaxConstants.SYNTAX_STYLE_HTML);
-					}
-
 
 					String newContentStr = new String(newContent, currentCharset);
 					int chunkSize = 1024 * 50; // 每页显示5 KB的内容
@@ -360,32 +163,21 @@ public class ChinesePanel extends JPanel {
 					int end = Math.min(start + chunkSize, newContentStr.length());
 
 					if (start >= newContentStr.length()) {
-						textArea.setText(""); // 如果超出内容长度，显示为空
+						setDisplayedText(""); // 如果超出内容长度，显示为空
 					} else {
-						textArea.setText(newContentStr.substring(start, end));
+						setDisplayedText(newContentStr.substring(start, end));
 					}
 
-
-					setCaretPosition(position);
 				} catch (UnsupportedEncodingException e) {
-					textArea.setText(e.getMessage());
-					setCaretPosition(position);
+					setDisplayedText(e.getMessage());
 				} catch (Exception e) {
 					StringWriter sw = new StringWriter();
 					PrintWriter pw = new PrintWriter(sw);
 					e.printStackTrace(pw);
 					String stackTrace = sw.toString();
-					textArea.setText(stackTrace);
-					setCaretPosition(position);
+					setDisplayedText(stackTrace);
 				}
 				return null;
-			}
-
-			@Override
-			protected void process(List<String> chunks) {
-				for (String chunk : chunks) {
-					textArea.append(chunk);
-				}
 			}
 
 			@Override
@@ -393,13 +185,9 @@ public class ChinesePanel extends JPanel {
 				buttonChangeEncoding.setText(String.format("Change Encoding: (Using %s)", currentCharset));
 			}
 
-			private void setCaretPosition(int position) {
-				SwingUtilities.invokeLater(() -> textArea.setCaretPosition(position));
-			}
 		};
 		worker.execute();
 	}
-
 
 	/**
 	 * 如果有Unicode编码的内容，就进行escape操作，否则内容和原始内容一致。
@@ -448,17 +236,4 @@ public class ChinesePanel extends JPanel {
 		return displayContent;
 	}
 
-	public static void main(String[] args) {
-		SwingUtilities.invokeLater(new Runnable() {
-			@Override
-			public void run() {
-				JFrame jf = new JFrame();
-				ChinesePanel panel = new ChinesePanel(null);
-				jf.setContentPane(panel);
-				jf.setVisible(true);
-				panel.textArea.setText("aaaaaaaaaa");
-				jf.pack();
-			}
-		});
-	}
 }
