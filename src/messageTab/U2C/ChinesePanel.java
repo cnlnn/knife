@@ -88,8 +88,12 @@ public class ChinesePanel extends JPanel {
 
 		// 使用Burp原生文本编辑器，自动跟随Burp的主题、字体和搜索栏样式。
 		textArea = createITextEditor();
-		textArea.setEditable(false);
+		// 文本只在本地预览区编辑，不回写原始报文。
+		textArea.setEditable(true);
 		add(textArea.getComponent(), BorderLayout.CENTER);
+		JLabel previewNotice = new JLabel("本地编辑预览（不修改原报文）");
+		previewNotice.setToolTipText("切换页码、编码或报文可能重置预览内容。");
+		add(previewNotice, BorderLayout.SOUTH);
 	}
 
 	public void displayCurrentPage() {
